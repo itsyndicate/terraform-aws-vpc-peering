@@ -2,10 +2,10 @@ locals {
   same_region  = data.aws_region.requester.id == data.aws_region.accepter.id
   same_account = data.aws_caller_identity.requester.account_id == data.aws_caller_identity.accepter.account_id
 
-  create_requester_routes          = var.from_requester && !var.from_requester_associated
-  create_requester_associated      = var.from_requester && var.from_requester_associated
-  create_accepter_routes           = var.from_accepter && !var.from_accepter_associated
-  create_accepter_associated       = var.from_accepter && var.from_accepter_associated
+  create_requester_routes     = var.from_requester && !var.from_requester_associated
+  create_requester_associated = var.from_requester && var.from_requester_associated
+  create_accepter_routes      = var.from_accepter && !var.from_accepter_associated
+  create_accepter_associated  = var.from_accepter && var.from_accepter_associated
 }
 
 #-----------------------------------------------------------------------------------------------------------------------
@@ -83,11 +83,16 @@ resource "aws_vpc_peering_connection_options" "accepter" {
 #-----------------------------------------------------------------------------------------------------------------------
 
 resource "aws_route" "requester" {
-  count    = local.create_requester_routes ? length(local.requester_routes) : 0
+  # Keyed by route_table_id + destination CIDR so a route is a stable resource address. With count,
+  # adding or removing a route table (e.g. a new database subnet route table) reshuffled the list
+  # indices and forced replacement of unrelated routes. route_table_id is ForceNew on aws_route.
+  for_each = local.create_requester_routes ? {
+    for r in local.requester_routes : "${r.route_table_id}:${r.cidr_block}" => r
+  } : {}
   provider = aws.requester
 
-  route_table_id            = local.requester_routes[count.index].route_table_id
-  destination_cidr_block    = local.requester_routes[count.index].cidr_block
+  route_table_id            = each.value.route_table_id
+  destination_cidr_block    = each.value.cidr_block
   vpc_peering_connection_id = aws_vpc_peering_connection.this.id
 
   depends_on = [
@@ -105,11 +110,13 @@ resource "aws_route" "requester" {
 #-----------------------------------------------------------------------------------------------------------------------
 
 resource "aws_route" "requester_associated" {
-  count    = local.create_requester_associated ? length(local.requester_associated_routes) : 0
+  for_each = local.create_requester_associated ? {
+    for r in local.requester_associated_routes : "${r.route_table_id}:${r.cidr_block}" => r
+  } : {}
   provider = aws.requester
 
-  route_table_id            = local.requester_associated_routes[count.index].route_table_id
-  destination_cidr_block    = local.requester_associated_routes[count.index].cidr_block
+  route_table_id            = each.value.route_table_id
+  destination_cidr_block    = each.value.cidr_block
   vpc_peering_connection_id = aws_vpc_peering_connection.this.id
 
   depends_on = [
@@ -127,11 +134,13 @@ resource "aws_route" "requester_associated" {
 #-----------------------------------------------------------------------------------------------------------------------
 
 resource "aws_route" "accepter" {
-  count    = local.create_accepter_routes ? length(local.accepter_routes) : 0
+  for_each = local.create_accepter_routes ? {
+    for r in local.accepter_routes : "${r.route_table_id}:${r.cidr_block}" => r
+  } : {}
   provider = aws.accepter
 
-  route_table_id            = local.accepter_routes[count.index].route_table_id
-  destination_cidr_block    = local.accepter_routes[count.index].cidr_block
+  route_table_id            = each.value.route_table_id
+  destination_cidr_block    = each.value.cidr_block
   vpc_peering_connection_id = aws_vpc_peering_connection.this.id
 
   depends_on = [
@@ -149,11 +158,13 @@ resource "aws_route" "accepter" {
 #-----------------------------------------------------------------------------------------------------------------------
 
 resource "aws_route" "accepter_associated" {
-  count    = local.create_accepter_associated ? length(local.accepter_associated_routes) : 0
+  for_each = local.create_accepter_associated ? {
+    for r in local.accepter_associated_routes : "${r.route_table_id}:${r.cidr_block}" => r
+  } : {}
   provider = aws.accepter
 
-  route_table_id            = local.accepter_associated_routes[count.index].route_table_id
-  destination_cidr_block    = local.accepter_associated_routes[count.index].cidr_block
+  route_table_id            = each.value.route_table_id
+  destination_cidr_block    = each.value.cidr_block
   vpc_peering_connection_id = aws_vpc_peering_connection.this.id
 
   depends_on = [
